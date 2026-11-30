@@ -1,4 +1,4 @@
-﻿/* ==========================================================================
+/* ==========================================================================
    GIOVO - Dermatología y Salud | Clean & Friendly UI System
    ========================================================================== */
 
@@ -620,11 +620,18 @@ body {
 .slot-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 0.4rem;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 0.35rem;
   margin-top: 0.65rem;
   padding-top: 0.55rem;
   border-top: 1px solid rgba(37, 91, 179, 0.1);
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.slot-actions .btn {
+  flex-shrink: 0;
 }
 
 /* Timeline Matrix View Table */
@@ -1268,56 +1275,42 @@ body {
   }
 }
 
-
-/* ==========================================================================
-   Periodic Inactive (Médicos que no atienden esta semana puntual)
-   ========================================================================== */
-.slot-periodic-inactive {
-  background: #f8fafc !important;
-  border: 1.5px dashed #94a3b8 !important;
-  color: #64748b !important;
-  opacity: 0.88;
+/* Custom Shift/Module Management Styles */
+.shifts-list-container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 190px;
+  overflow-y: auto;
+  padding-right: 4px;
 }
-.slot-periodic-inactive .doc-avatar {
-  background-color: #94a3b8 !important;
-  color: #fff !important;
-}
-.slot-periodic-inactive .doc-name {
-  color: #334155 !important;
-}
-.slot-periodic-inactive .doc-spec {
-  color: #64748b !important;
-}
-.slot-periodic-inactive .doc-hours {
-  color: #64748b !important;
-}
-.badge-periodic-off {
-  display: inline-flex;
+.shift-item-row {
+  background: var(--bg-main);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.55rem 0.85rem;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  background: #e2e8f0;
-  color: #475569;
-  font-size: 0.72rem;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 4px;
-  margin-top: 4px;
+  justify-content: space-between;
+  transition: var(--transition);
 }
-
-.week-doc-inactive {
-  background: #f8fafc !important;
-  border: 1.5px dashed #94a3b8 !important;
-  color: #64748b !important;
-  opacity: 0.82;
-  transition: opacity 0.2s ease;
+.shift-item-row:hover {
+  border-color: var(--giovo-blue-border);
+  background: var(--giovo-blue-light);
 }
-.week-doc-inactive:hover {
-  opacity: 1 !important;
-  border-color: #64748b !important;
+.shift-item-info {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.86rem;
+  font-weight: 600;
 }
-.week-doc-inactive .week-doc-name {
-  color: #475569 !important;
+.shift-item-info i {
+  color: var(--giovo-blue);
+  font-size: 1rem;
 }
-.week-doc-inactive .week-doc-spec {
-  color: #94a3b8 !important;
+.shift-item-hours {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  font-weight: 500;
 }

@@ -10,8 +10,7 @@
     ROOMS: 'giovo_rooms_v3',
     DOCTORS: 'giovo_doctors_v3',
     ASSIGNMENTS: 'giovo_assignments_v3',
-    SHIFTS: 'giovo_shifts_v3',
-    TEMPLATE: 'giovo_template_v3'
+    SHIFTS: 'giovo_shifts_v3'
   };
 
   // Default initial Turno definition details (Horario comercial: 07:00 - 21:00 hs)
@@ -53,41 +52,8 @@
 
   const DATA_VERSION = 'giovo_v18_annual_calendar';
 
-  // Helpers for periodic attendance (semanas puntuales del mes)
-  function getWeekOfMonth(dateStr) {
-    const parts = dateStr.split('-');
-    const dayOfMonth = parseInt(parts[2], 10);
-    return Math.ceil(dayOfMonth / 7); // 1, 2, 3, 4, 5
-  }
-
-  function isDoctorActiveThisWeek(dateStr, frequency) {
-    if (!frequency || frequency === 'ALL') return true;
-    if (frequency === 'ONCE') return true;
-    const weekNum = getWeekOfMonth(dateStr);
-    if (frequency === 'WEEK_1_3') return weekNum === 1 || weekNum === 3;
-    if (frequency === 'WEEK_2_4') return weekNum === 2 || weekNum === 4;
-    if (frequency === 'WEEK_1') return weekNum === 1;
-    if (frequency === 'WEEK_2') return weekNum === 2;
-    if (frequency === 'WEEK_3') return weekNum === 3;
-    if (frequency === 'WEEK_4') return weekNum === 4;
-    return true;
-  }
-
-  function getFrequencyLabel(freq) {
-    switch (freq) {
-      case 'WEEK_1_3': return '1° y 3° semana del mes';
-      case 'WEEK_2_4': return '2° y 4° semana del mes';
-      case 'WEEK_1': return 'Solo 1° semana del mes';
-      case 'WEEK_2': return 'Solo 2° semana del mes';
-      case 'WEEK_3': return 'Solo 3° semana del mes';
-      case 'WEEK_4': return 'Solo 4° semana del mes';
-      case 'ONCE': return 'Fecha puntual';
-      default: return 'Semanal regular';
-    }
-  }
-
-  // Master schedule template default by day of week (0=Mon, 1=Tue, 2=Wed, 3=Thu, 4=Fri)
-  const DEFAULT_WEEKLY_TEMPLATE = [
+  // Master schedule template by day of week (0=Mon, 1=Tue, 2=Wed, 3=Thu, 4=Fri)
+  const weeklyTemplate = [
     // 0: LUNES
     [
       { roomId: 'RPSICO', shift: 'TARDE', docSearch: 'ANDRIZZI', startTime: '14:00', endTime: '19:00', notes: 'Psicología' },
@@ -185,29 +151,19 @@
     // We only initialize Monday to Friday (1 to 5)
     if (dayOfWeek >= 1 && dayOfWeek <= 5) {
       const templateIndex = dayOfWeek - 1; // 0 to 4
-      const template = (state.weeklyTemplate || DEFAULT_WEEKLY_TEMPLATE)[templateIndex];
+      const template = weeklyTemplate[templateIndex];
       if (template) {
         template.forEach((item, idx) => {
-          let doctor = null;
-          if (item.doctorId) {
-            doctor = state.doctors.find(d => d.id === item.doctorId);
-          }
-          if (!doctor && item.docSearch) {
-            doctor = state.doctors.find(d => d.name.toUpperCase().includes(item.docSearch.toUpperCase()));
-          }
-          // Do not initialize assignment if doctor was deleted from the clinic!
-          if (!doctor) return;
-
+          const doctorId = findDoc(item.docSearch);
           state.assignments.push({
             id: `A_${dateStr}_${idx + 1}`,
             date: dateStr,
             roomId: item.roomId,
             shift: item.shift,
-            doctorId: doctor.id,
+            doctorId: doctorId,
             startTime: item.startTime,
             endTime: item.endTime,
-            frequency: item.frequency || 'ALL',
-            notes: item.notes || ''
+            notes: item.notes
           });
         });
       }
@@ -231,14 +187,12 @@
       const savedDoctors = localStorage.getItem(STORAGE_KEYS.DOCTORS);
       const savedAssignments = localStorage.getItem(STORAGE_KEYS.ASSIGNMENTS);
       const savedShifts = localStorage.getItem(STORAGE_KEYS.SHIFTS);
-      const savedTemplate = localStorage.getItem(STORAGE_KEYS.TEMPLATE);
 
       if (savedRooms && savedDoctors && savedAssignments) {
         state.rooms = JSON.parse(savedRooms);
         state.doctors = JSON.parse(savedDoctors);
         state.assignments = JSON.parse(savedAssignments);
         state.shifts = savedShifts ? JSON.parse(savedShifts) : { ...DEFAULT_SHIFTS };
-        state.weeklyTemplate = savedTemplate ? JSON.parse(savedTemplate) : JSON.parse(JSON.stringify(DEFAULT_WEEKLY_TEMPLATE));
 
         const savedInitDates = localStorage.getItem('giovo_initialized_dates_v1');
         state.initializedDates = savedInitDates ? JSON.parse(savedInitDates) : [];
@@ -266,7 +220,6 @@
     localStorage.setItem(STORAGE_KEYS.DOCTORS, JSON.stringify(state.doctors));
     localStorage.setItem(STORAGE_KEYS.ASSIGNMENTS, JSON.stringify(state.assignments));
     localStorage.setItem(STORAGE_KEYS.SHIFTS, JSON.stringify(state.shifts));
-    localStorage.setItem(STORAGE_KEYS.TEMPLATE, JSON.stringify(state.weeklyTemplate));
     localStorage.setItem('giovo_initialized_dates_v1', JSON.stringify(state.initializedDates));
   }
 
@@ -347,7 +300,6 @@
       });
     }
 
-    state.weeklyTemplate = JSON.parse(JSON.stringify(DEFAULT_WEEKLY_TEMPLATE));
     state.shifts = { ...DEFAULT_SHIFTS };
     saveData();
   }
@@ -461,47 +413,25 @@
       openDoctorModal(null, true);
     });
 
-    document.getElementById('btnDirectoryDoctors')?.addEventListener('click', () => {
-      renderDoctors();
-      openModal('modalDirectoryDoctors');
-    });
-
-    document.getElementById('btnAddDoctorFromDirectory')?.addEventListener('click', () => {
-      openDoctorModal();
-    });
-
-    document.getElementById('filterDirectoryDoc')?.addEventListener('input', (e) => {
-      renderDoctors(e.target.value);
-    });
-
-    document.getElementById('btnRemoveAllWeeks')?.addEventListener('click', handleConfirmRemoveAllWeeks);
-    document.getElementById('btnRemoveOnlyThisDate')?.addEventListener('click', handleConfirmRemoveOnlyDate);
-
     document.getElementById('btnAddRoomModal')?.addEventListener('click', () => {
       openRoomModal();
     });
 
-    // Robust Modal Close delegation & Backdrop click
-    document.addEventListener('click', (e) => {
-      const closeBtn = e.target.closest('[data-close]') || e.target.closest('.modal-close');
-      if (closeBtn) {
-        const modalId = closeBtn.getAttribute('data-close');
-        if (modalId) {
-          closeModal(modalId);
-        } else {
-          const backdrop = closeBtn.closest('.modal-backdrop');
-          if (backdrop) backdrop.classList.remove('active');
-        }
-      } else if (e.target.classList && e.target.classList.contains('modal-backdrop')) {
-        e.target.classList.remove('active');
-      }
+    // Modal Close Buttons
+    document.querySelectorAll('[data-close]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const modalId = e.currentTarget.getAttribute('data-close');
+        closeModal(modalId);
+      });
     });
 
-    // Escape key closes any active modal
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        document.querySelectorAll('.modal-backdrop.active').forEach(m => m.classList.remove('active'));
-      }
+    // Backdrop click close
+    document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) {
+          backdrop.classList.remove('active');
+        }
+      });
     });
 
     // Forms Submissions
@@ -707,55 +637,21 @@
                   if (!matchDoc && !matchSpec) return;
                 }
 
-                const isActiveThisWeek = isDoctorActiveThisWeek(w.dateStr, assignment.frequency);
-
-                if (isActiveThisWeek) {
-                  html += `
-                    <div class="week-card-shift week-shift-busy" style="border-left-color: ${docColor}; margin-bottom: 4px;">
-                      <div class="week-doc-name" style="font-weight:700;">${docName}</div>
-                      <div class="week-doc-spec">${docSpec}</div>
-                      ${assignment.frequency && assignment.frequency !== 'ALL' ? `<div style="font-size:0.68rem; color:var(--giovo-blue); font-weight:600;"><i class="fa-solid fa-repeat"></i> ${getFrequencyLabel(assignment.frequency)}</div>` : ''}
-                      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
-                        <span style="font-size:0.7rem; color:var(--text-muted); font-weight:600;"><i class="fa-regular fa-clock"></i> ${assignment.startTime}-${assignment.endTime}</span>
-                        <div style="display:flex; gap:2px;">
-                          <button class="btn btn-secondary btn-xs" style="padding: 1px 5px; font-size: 0.68rem;" onclick="MediApp.editAssignment('${assignment.id}')" title="Editar">
-                            <i class="fa-solid fa-pen"></i>
-                          </button>
-                          <button class="btn btn-danger btn-xs" style="padding: 1px 5px; font-size: 0.68rem;" onclick="MediApp.removeAssignment('${assignment.id}')" title="Liberar">
-                            <i class="fa-solid fa-trash-can"></i>
-                          </button>
-                        </div>
-                      </div>
+                html += `
+                  <div class="week-card-shift week-shift-busy" style="border-left-color: ${docColor}; margin-bottom: 4px;">
+                    <div class="week-doc-name" style="font-weight:700;">${docName}</div>
+                    <div class="week-doc-spec">${docSpec}</div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+                      <span style="font-size:0.7rem; color:var(--text-muted); font-weight:600;"><i class="fa-regular fa-clock"></i> ${assignment.startTime}-${assignment.endTime}</span>
+                      <button class="btn btn-secondary btn-xs" style="padding: 1px 5px; font-size: 0.68rem;" onclick="MediApp.editAssignment('${assignment.id}')" title="Editar">
+                        <i class="fa-solid fa-pen"></i>
+                      </button>
+                      <button class="btn btn-danger btn-xs" style="padding: 1px 5px; font-size: 0.68rem; margin-left: 2px;" onclick="MediApp.removeAssignment('${assignment.id}')" title="Liberar">
+                        <i class="fa-solid fa-trash-can"></i>
+                      </button>
                     </div>
-                  `;
-                } else {
-                  // Inactive this week -> Display in GREY as requested
-                  html += `
-                    <div class="week-card-shift week-doc-inactive" style="border-left: 3px dashed #94a3b8; background: #f8fafc; margin-bottom: 4px;" title="${docName} tiene este espacio asignado (${getFrequencyLabel(assignment.frequency)}), pero NO atiende en esta semana puntual.">
-                      <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-                        <div>
-                          <div class="week-doc-name" style="font-weight:700; color:#64748b;">${docName}</div>
-                          <div class="week-doc-spec" style="color:#94a3b8; font-size:0.75rem;">${docSpec}</div>
-                        </div>
-                        <span class="badge-periodic-off" style="font-size:0.65rem; padding:1px 5px; background:#e2e8f0; color:#475569; border-radius:3px; font-weight:700;">No atiende</span>
-                      </div>
-                      <div style="font-size:0.68rem; color:#94a3b8; font-style:italic; margin-top:2px;">
-                        ${getFrequencyLabel(assignment.frequency)}
-                      </div>
-                      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
-                        <span style="font-size:0.68rem; color:#94a3b8; font-weight:600;"><i class="fa-regular fa-clock"></i> ${assignment.startTime}-${assignment.endTime}</span>
-                        <div style="display:flex; gap:2px;">
-                          <button class="btn btn-secondary btn-xs" style="padding: 1px 5px; font-size: 0.68rem;" onclick="MediApp.editAssignment('${assignment.id}')" title="Editar">
-                            <i class="fa-solid fa-pen"></i>
-                          </button>
-                          <button class="btn btn-danger btn-xs" style="padding: 1px 5px; font-size: 0.68rem;" onclick="MediApp.removeAssignment('${assignment.id}')" title="Liberar">
-                            <i class="fa-solid fa-trash-can"></i>
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  `;
-                }
+                  </div>
+                `;
               });
             } else {
               if (state.selectedStatus === 'BUSY' || state.searchQuery) return;
@@ -896,65 +792,33 @@
                 const matchSpec = docSpec.toLowerCase().includes(state.searchQuery);
                 if (!matchDoc && !matchSpec) return;
               }
-              const isActiveThisWeek = isDoctorActiveThisWeek(state.selectedDate, assignment.frequency);
-
-              if (isActiveThisWeek) {
-                slotsHtml += `
-                  <div class="slot-item slot-busy">
-                    <div class="doctor-assigned-card">
-                      <div class="doc-avatar" style="background-color: ${docColor};">${docInitial}</div>
-                      <div class="doc-details">
-                        <div class="doc-name">${docName}</div>
-                        <div class="doc-spec">${docSpec}</div>
-                        <div class="doc-hours"><i class="fa-regular fa-clock"></i> ${shiftInfo.label} (${assignment.startTime} - ${assignment.endTime})</div>
-                        ${assignment.frequency && assignment.frequency !== 'ALL' ? `<div style="font-size:0.72rem; color:var(--giovo-blue); font-weight:600;"><i class="fa-solid fa-repeat"></i> ${getFrequencyLabel(assignment.frequency)}</div>` : ''}
-                        ${assignment.notes ? `<div class="doc-notes-tag"><i class="fa-solid fa-comment-medical"></i> ${assignment.notes}</div>` : ''}
-                      </div>
-                    </div>
-                    <div class="slot-actions">
-                      <button class="btn btn-secondary btn-xs" onclick="MediApp.editAssignment('${assignment.id}')" title="Modificar horas, notas o médico">
-                        <i class="fa-solid fa-pen"></i> Editar
-                      </button>
-                      <button class="btn btn-secondary btn-xs" onclick="MediApp.reassignDoctor('${assignment.id}')" title="Mover o cambiar de consultorio">
-                        <i class="fa-solid fa-arrow-right-arrow-left"></i> Reubicar
-                      </button>
-                      <button class="btn btn-danger btn-xs" onclick="MediApp.removeAssignment('${assignment.id}')" title="Liberar este turno">
-                        <i class="fa-solid fa-trash-can"></i> Liberar
-                      </button>
-                      <button class="btn btn-emerald btn-xs" onclick="MediApp.openAssignModal('${room.id}', '${shiftKey}', null, '${state.selectedDate}')" title="Agregar otro médico en este turno">
-                        <i class="fa-solid fa-plus"></i> Médico
-                      </button>
+              slotsHtml += `
+                <div class="slot-item slot-busy">
+                  <div class="doctor-assigned-card">
+                    <div class="doc-avatar" style="background-color: ${docColor};">${docInitial}</div>
+                    <div class="doc-details">
+                      <div class="doc-name">${docName}</div>
+                      <div class="doc-spec">${docSpec}</div>
+                      <div class="doc-hours"><i class="fa-regular fa-clock"></i> ${shiftInfo.label} (${assignment.startTime} - ${assignment.endTime})</div>
+                      ${assignment.notes ? `<div class="doc-notes-tag"><i class="fa-solid fa-comment-medical"></i> ${assignment.notes}</div>` : ''}
                     </div>
                   </div>
-                `;
-              } else {
-                slotsHtml += `
-                  <div class="slot-item slot-periodic-inactive" title="${docName} tiene este espacio asignado (${getFrequencyLabel(assignment.frequency)}), pero NO atiende en esta semana puntual.">
-                    <div class="doctor-assigned-card">
-                      <div class="doc-avatar" style="background-color: #94a3b8; color: #fff;">${docInitial}</div>
-                      <div class="doc-details">
-                        <div class="doc-name" style="color: #475569;">${docName}</div>
-                        <div class="doc-spec" style="color: #64748b;">${docSpec}</div>
-                        <div class="doc-hours"><i class="fa-regular fa-clock"></i> ${shiftInfo.label} (${assignment.startTime} - ${assignment.endTime})</div>
-                        <div><span class="badge-periodic-off"><i class="fa-solid fa-calendar-minus"></i> No atiende esta semana</span></div>
-                        <div style="font-size:0.72rem; color:#64748b; font-style:italic; margin-top:2px;">${getFrequencyLabel(assignment.frequency)}</div>
-                        ${assignment.notes ? `<div class="doc-notes-tag"><i class="fa-solid fa-comment-medical"></i> ${assignment.notes}</div>` : ''}
-                      </div>
-                    </div>
-                    <div class="slot-actions">
-                      <button class="btn btn-secondary btn-xs" onclick="MediApp.editAssignment('${assignment.id}')" title="Modificar horas, notas o médico">
-                        <i class="fa-solid fa-pen"></i> Editar
-                      </button>
-                      <button class="btn btn-danger btn-xs" onclick="MediApp.removeAssignment('${assignment.id}')" title="Liberar este turno">
-                        <i class="fa-solid fa-trash-can"></i> Liberar
-                      </button>
-                      <button class="btn btn-emerald btn-xs" onclick="MediApp.openAssignModal('${room.id}', '${shiftKey}', null, '${state.selectedDate}')" title="Asignar cobertura o reemplazo">
-                        <i class="fa-solid fa-plus"></i> Cubrir
-                      </button>
-                    </div>
+                  <div class="slot-actions">
+                    <button class="btn btn-secondary btn-xs" onclick="MediApp.editAssignment('${assignment.id}')" title="Modificar horas, notas o médico">
+                      <i class="fa-solid fa-pen"></i> Editar
+                    </button>
+                    <button class="btn btn-secondary btn-xs" onclick="MediApp.reassignDoctor('${assignment.id}')" title="Mover o cambiar de consultorio">
+                      <i class="fa-solid fa-arrow-right-arrow-left"></i> Reubicar
+                    </button>
+                    <button class="btn btn-danger btn-xs" onclick="MediApp.removeAssignment('${assignment.id}')" title="Liberar este turno">
+                      <i class="fa-solid fa-trash-can"></i> Liberar
+                    </button>
+                    <button class="btn btn-emerald btn-xs" onclick="MediApp.openAssignModal('${room.id}', '${shiftKey}', null, '${state.selectedDate}')" title="Agregar otro médico en este turno">
+                      <i class="fa-solid fa-plus"></i> Médico
+                    </button>
                   </div>
-                `;
-              }
+                </div>
+              `;
             });
           } else {
             if (state.selectedStatus === 'BUSY') return;
@@ -1050,25 +914,13 @@
     table.innerHTML = headerHtml + bodyHtml;
   }
 
-  // Render TAB 3: Doctors Directory
-  function renderDoctors(filterText = '') {
+  // Render TAB 3: Doctors Directory (34 Professionals)
+  function renderDoctors() {
     const container = document.getElementById('doctorsGrid');
     if (!container) return;
 
-    const term = (filterText || document.getElementById('filterDirectoryDoc')?.value || '').toLowerCase().trim();
-
-    const filtered = state.doctors.filter(d => {
-      if (!term) return true;
-      return d.name.toLowerCase().includes(term) || d.specialty.toLowerCase().includes(term);
-    });
-
-    if (filtered.length === 0) {
-      container.innerHTML = `<div style="grid-column: 1/-1; text-align: center; color: var(--text-muted); padding: 2rem;">No se encontraron profesionales con ese criterio.</div>`;
-      return;
-    }
-
-    container.innerHTML = filtered.map(doc => {
-      const initial = doc.name.replace('Dr. ', '').replace('Dra. ', '').replace('Lic. ', '').replace('Bioq. ', '').replace('Csmt. ', '').charAt(0) || 'M';
+    container.innerHTML = state.doctors.map(doc => {
+      const initial = doc.name.replace('Dr. ', '').replace('Dra. ', '').charAt(0) || 'M';
       return `
         <div class="doc-card-item">
           <div>
@@ -1080,7 +932,7 @@
               </div>
             </div>
             <div class="doc-card-details" style="margin-top: 1rem;">
-              <div><i class="fa-solid fa-location-dot"></i> ${doc.phone || 'Sin consultorio fijo'}</div>
+              <div><i class="fa-solid fa-phone"></i> ${doc.phone || 'Sin contacto directo'}</div>
               <div><i class="fa-solid fa-note-sticky"></i> ${doc.notes || 'Sin notas adicionales'}</div>
             </div>
           </div>
@@ -1139,17 +991,6 @@
 
     let dateToSet = targetDate || state.selectedDate;
 
-    // Calculate day label for recurring weekly checkbox
-    const parts = dateToSet.split('-');
-    const dateObj = new Date(parts[0], parts[1] - 1, parts[2]);
-    const dayNames = ['Domingos', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábados'];
-    const dayLabel = dayNames[dateObj.getDay()] || 'este día';
-    const dayLblEl = document.getElementById('assignDayOfWeekLabel');
-    if (dayLblEl) dayLblEl.textContent = `todos los ${dayLabel}`;
-
-    const freqEl = document.getElementById('assignFrequency');
-    const repeatEl = document.getElementById('assignRepeatWeekly');
-
     if (assignmentId) {
       const assignment = state.assignments.find(a => a.id === assignmentId);
       if (assignment) {
@@ -1159,14 +1000,10 @@
         document.getElementById('assignStartTime').value = assignment.startTime;
         document.getElementById('assignEndTime').value = assignment.endTime;
         document.getElementById('assignNotes').value = assignment.notes || '';
-        if (freqEl) freqEl.value = assignment.frequency || 'ALL';
-        if (repeatEl) repeatEl.checked = false; // When editing single entry, default unchecked unless chosen
       }
     } else {
       document.getElementById('modalAssignTitle').innerHTML = `<i class="fa-solid fa-calendar-plus"></i> Asignar Médico a Consultorio`;
       document.getElementById('assignNotes').value = '';
-      if (freqEl) freqEl.value = 'ALL';
-      if (repeatEl) repeatEl.checked = true; // New assignments default to recurring
 
       const shiftObj = state.shifts[shiftKey];
       let startTime = '08:00';
@@ -1235,84 +1072,98 @@
   }
 
   function handleAssignSubmit(e) {
-    e.preventDefault();
-    // Hide previous conflict alert
-    const conflictEl = document.getElementById('assignConflictAlert');
-    if (conflictEl) conflictEl.classList.add('d-none');
-    const assignmentId = document.getElementById('assignId').value;
-    const roomId = document.getElementById('assignConsultorioSelect').value || document.getElementById('assignRoomId').value;
-    const shiftKey = document.getElementById('assignShiftSelect').value || document.getElementById('assignShiftId').value;
-    const assignDate = document.getElementById('assignDate').value;
-    const targetDate = assignDate || state.selectedDate;
-    const doctorId = document.getElementById('assignDoctorSelect').value;
-    const startTime = document.getElementById('assignStartTime').value;
-    const endTime = document.getElementById('assignEndTime').value;
-    const frequency = document.getElementById('assignFrequency')?.value || 'ALL';
-    const repeatWeekly = document.getElementById('assignRepeatWeekly')?.checked;
-    const notes = document.getElementById('assignNotes').value.trim();
+  e.preventDefault();
+  // Hide previous conflict alert
+  const conflictEl = document.getElementById('assignConflictAlert');
+  if (conflictEl) conflictEl.classList.add('d-none');
+  const assignmentId = document.getElementById('assignId').value;
+  const roomId = document.getElementById('assignConsultorioSelect').value || document.getElementById('assignRoomId').value;
+  const shiftKey = document.getElementById('assignShiftSelect').value || document.getElementById('assignShiftId').value;
+  const assignDate = document.getElementById('assignDate').value;
+  const targetDate = assignDate || state.selectedDate;
+  const doctorId = document.getElementById('assignDoctorSelect').value;
+  const startTime = document.getElementById('assignStartTime').value;
+  const endTime = document.getElementById('assignEndTime').value;
+  const notes = document.getElementById('assignNotes').value.trim();
 
-    // Helper to convert HH:MM to minutes
-    const toMins = t => {
-      const [h, m] = t.split(':').map(Number);
-      return h * 60 + m;
-    };
+  // Debug logging
+  console.log('Attempting assignment:', {
+    doctorId,
+    doctorName: state.doctors.find(d => d.id === doctorId)?.name,
+    startTime,
+    endTime,
+    date: targetDate,
+    roomId,
+    shift: shiftKey,
+    assignmentId: assignmentId || '(new)'
+  });
+  console.log('Existing assignments for same date/room:', state.assignments.filter(a => a.date === targetDate && a.roomId === roomId));
 
-    const startMins = toMins(startTime);
-    const endMins = toMins(endTime);
-    if (startMins >= endMins) {
-      alert('La hora de inicio debe ser anterior a la hora de fin.');
-      return;
-    }
+  // Helper to convert HH:MM to minutes
+  const toMins = t => {
+    const [h, m] = t.split(':').map(Number);
+    return h * 60 + m;
+  };
 
-    // Check for overlapping assignments in the same room/shift/date
-    const hasOverlap = (newStart, newEnd, excludeId = null) => {
-      return state.assignments.some(a => {
-        if (a.date !== targetDate) return false;
-        if (a.roomId !== roomId) return false;
-        if (excludeId && a.id === excludeId) return false;
-        const aStart = toMins(a.startTime);
-        const aEnd = toMins(a.endTime);
-        return newStart < aEnd && aStart < newEnd;
-      });
-    };
+  const startMins = toMins(startTime);
+  const endMins = toMins(endTime);
+  if (startMins >= endMins) {
+    alert('La hora de inicio debe ser anterior a la hora de fin.');
+    return;
+  }
 
-    if (assignmentId) {
-      // Editing existing assignment
-      const idx = state.assignments.findIndex(a => a.id === assignmentId);
-      if (idx >= 0) {
-        if (hasOverlap(startMins, endMins, assignmentId)) {
-          const conflict = state.assignments.find(a => {
-            if (a.date !== targetDate) return false;
-            if (a.roomId !== roomId) return false;
-            if (a.id === assignmentId) return false;
-            const aStart = toMins(a.startTime);
-            const aEnd = toMins(a.endTime);
-            return startMins < aEnd && aStart < endMins;
-          });
-          const conflictDoc = conflict ? state.doctors.find(d => d.id === conflict.doctorId) : null;
-          const conflictText = conflictDoc
-            ? `Conflicto con ${conflictDoc.name} (${conflict.startTime} - ${conflict.endTime})`
-            : 'Conflicto de horario.';
-          const conflictEl = document.getElementById('assignConflictText');
-          if (conflictEl) conflictEl.textContent = conflictText;
-          document.getElementById('assignConflictAlert').classList.remove('d-none');
-          return;
-        }
-        state.assignments[idx] = {
-          id: assignmentId,
-          date: targetDate,
-          roomId: roomId,
-          shift: shiftKey,
-          doctorId: doctorId,
-          startTime: startTime,
-          endTime: endTime,
-          frequency: frequency,
-          notes: notes
-        };
+  // Check for overlapping assignments in the same room/shift/date
+  const hasOverlap = (newStart, newEnd, excludeId = null) => {
+    return state.assignments.some(a => {
+      if (a.date !== targetDate) return false;
+      if (a.roomId !== roomId) return false;
+      // Shift check removed to allow multiple assignments in same shift as long as times do not overlap
+      if (excludeId && a.id === excludeId) return false;
+      const aStart = toMins(a.startTime);
+      const aEnd = toMins(a.endTime);
+      return newStart < aEnd && aStart < newEnd;
+    });
+  };
+
+  if (assignmentId) {
+    // Editing existing assignment
+    const idx = state.assignments.findIndex(a => a.id === assignmentId);
+    if (idx >= 0) {
+      // Check overlap and show detailed info
+      if (hasOverlap(startMins, endMins, assignmentId)) {
+        // Find one conflicting assignment for message
+        const conflict = state.assignments.find(a => {
+          if (a.date !== targetDate) return false;
+          if (a.roomId !== roomId) return false;
+          if (a.id === assignmentId) return false;
+          const aStart = toMins(a.startTime);
+          const aEnd = toMins(a.endTime);
+          return startMins < aEnd && aStart < endMins;
+        });
+        const conflictDoc = conflict ? state.doctors.find(d => d.id === conflict.doctorId) : null;
+        const conflictText = conflictDoc
+          ? `Conflicto con ${conflictDoc.name} (${conflict.startTime} - ${conflict.endTime})`
+          : 'Conflicto de horario.';
+        const conflictEl = document.getElementById('assignConflictText');
+        if (conflictEl) conflictEl.textContent = conflictText;
+        document.getElementById('assignConflictAlert').classList.remove('d-none');
+        return;
       }
-    } else {
-      // New assignment – ensure no overlap
+      state.assignments[idx] = {
+        id: assignmentId,
+        date: targetDate,
+        roomId: roomId,
+        shift: shiftKey,
+        doctorId: doctorId,
+        startTime: startTime,
+        endTime: endTime,
+        notes: notes
+      };
+    }
+  } else {
+    // New assignment – ensure no overlap
       if (hasOverlap(startMins, endMins)) {
+        // Find conflicting assignment for detailed message
         const conflict = state.assignments.find(a => {
           if (a.date !== targetDate) return false;
           if (a.roomId !== roomId) return false;
@@ -1329,138 +1180,32 @@
         document.getElementById('assignConflictAlert').classList.remove('d-none');
         return;
       }
-      const newAssignment = {
-        id: 'A_' + Date.now(),
-        date: targetDate,
-        roomId: roomId,
-        shift: shiftKey,
-        doctorId: doctorId,
-        startTime: startTime,
-        endTime: endTime,
-        frequency: frequency,
-        notes: notes
-      };
-      state.assignments.push(newAssignment);
-    }
-
-    // Apply change across all weeks if requested
-    if (repeatWeekly) {
-      const parts = targetDate.split('-');
-      const dateObj = new Date(parts[0], parts[1] - 1, parts[2]);
-      const dayOfWeek = dateObj.getDay(); // 1=Mon .. 5=Fri
-      if (dayOfWeek >= 1 && dayOfWeek <= 5) {
-        const tIdx = dayOfWeek - 1;
-        if (!state.weeklyTemplate) {
-          state.weeklyTemplate = JSON.parse(JSON.stringify(DEFAULT_WEEKLY_TEMPLATE));
-        }
-        if (!state.weeklyTemplate[tIdx]) state.weeklyTemplate[tIdx] = [];
-
-        // Remove previous template entry for same room & shift & doctor
-        const docObj = state.doctors.find(d => d.id === doctorId);
-        state.weeklyTemplate[tIdx] = state.weeklyTemplate[tIdx].filter(item => 
-          !(item.roomId === roomId && item.shift === shiftKey && item.doctorId === doctorId)
-        );
-
-        // Add updated entry to template
-        state.weeklyTemplate[tIdx].push({
-          roomId: roomId,
-          shift: shiftKey,
-          doctorId: doctorId,
-          docSearch: docObj ? docObj.name : '',
-          startTime: startTime,
-          endTime: endTime,
-          frequency: frequency,
-          notes: notes
-        });
-
-        // Also update matching assignments in all initialized dates on that weekday
-        state.assignments.forEach(a => {
-          if (a.date === targetDate) return;
-          const aParts = a.date.split('-');
-          const aDate = new Date(aParts[0], aParts[1] - 1, aParts[2]);
-          if (aDate.getDay() === dayOfWeek && a.roomId === roomId && a.shift === shiftKey && a.doctorId === doctorId) {
-            a.startTime = startTime;
-            a.endTime = endTime;
-            a.frequency = frequency;
-            a.notes = notes;
-          }
-        });
-      }
-    }
-
-    saveData();
-    renderAll();
-    closeModal('modalAssign');
-    showToast('Agenda de médico actualizada con éxito', 'success');
+    const newAssignment = {
+      id: 'A_' + Date.now(),
+      date: targetDate,
+      roomId: roomId,
+      shift: shiftKey,
+      doctorId: doctorId,
+      startTime: startTime,
+      endTime: endTime,
+      notes: notes
+    };
+    state.assignments.push(newAssignment);
   }
 
-  // Pending removal state for confirm modal
-  let pendingRemovalAssignment = null;
+  saveData();
+  renderAll();
+  closeModal('modalAssign');
+  showToast('Agenda de médico actualizada con éxito', 'success');
+}
 
   function removeAssignment(id) {
-    const assignment = state.assignments.find(a => a.id === id);
-    if (!assignment) return;
-
-    pendingRemovalAssignment = assignment;
-    const doc = state.doctors.find(d => d.id === assignment.doctorId);
-    const room = state.rooms.find(r => r.id === assignment.roomId);
-    const docName = doc ? doc.name : 'Médico';
-    const roomName = room ? room.name : 'Consultorio';
-
-    const msgEl = document.getElementById('confirmRemoveMessage');
-    if (msgEl) {
-      msgEl.innerHTML = `¿Cómo desea eliminar la asignación de <strong>${docName}</strong> en <strong>${roomName}</strong> (${assignment.startTime} - ${assignment.endTime} hs)?`;
+    if (confirm('¿Está seguro de liberar este consultorio?')) {
+      state.assignments = state.assignments.filter(a => a.id !== id);
+      saveData();
+      renderAll();
+      showToast('Consultorio liberado', 'warning');
     }
-    openModal('modalConfirmRemove');
-  }
-
-  function handleConfirmRemoveAllWeeks() {
-    if (!pendingRemovalAssignment) return;
-    const { doctorId, roomId, shift, date } = pendingRemovalAssignment;
-    const parts = date.split('-');
-    const dateObj = new Date(parts[0], parts[1] - 1, parts[2]);
-    const dayOfWeek = dateObj.getDay();
-
-    // 1. Remove from all dates matching this weekday, room, shift, and doctor
-    state.assignments = state.assignments.filter(a => {
-      const aParts = a.date.split('-');
-      const aDate = new Date(aParts[0], aParts[1] - 1, aParts[2]);
-      if (aDate.getDay() === dayOfWeek && a.roomId === roomId && a.shift === shift && a.doctorId === doctorId) {
-        return false;
-      }
-      return true;
-    });
-
-    // 2. Remove from weekly template
-    if (dayOfWeek >= 1 && dayOfWeek <= 5 && state.weeklyTemplate) {
-      const tIdx = dayOfWeek - 1;
-      if (state.weeklyTemplate[tIdx]) {
-        state.weeklyTemplate[tIdx] = state.weeklyTemplate[tIdx].filter(item => {
-          if (item.roomId === roomId && item.shift === shift) {
-            if (item.doctorId === doctorId) return false;
-            const doc = state.doctors.find(d => d.id === doctorId);
-            if (doc && item.docSearch && doc.name.toUpperCase().includes(item.docSearch.toUpperCase())) return false;
-          }
-          return true;
-        });
-      }
-    }
-
-    saveData();
-    renderAll();
-    closeModal('modalConfirmRemove');
-    pendingRemovalAssignment = null;
-    showToast('Turno eliminado permanentemente de todas las semanas', 'warning');
-  }
-
-  function handleConfirmRemoveOnlyDate() {
-    if (!pendingRemovalAssignment) return;
-    state.assignments = state.assignments.filter(a => a.id !== pendingRemovalAssignment.id);
-    saveData();
-    renderAll();
-    closeModal('modalConfirmRemove');
-    pendingRemovalAssignment = null;
-    showToast('Turno liberado únicamente en esta fecha puntual', 'info');
   }
 
   function reassignDoctor(assignmentId) {
@@ -1641,31 +1386,12 @@
   }
 
   function deleteDoctor(docId) {
-    const doc = state.doctors.find(d => d.id === docId);
-    const docName = doc ? doc.name : 'este profesional';
-    if (confirm(`¿Está seguro de eliminar a ${docName}? Se eliminará por completo de todas las agendas, turnos asignados y plantillas.`)) {
-      // 1. Remove from doctors list
+    if (confirm('¿Desea eliminar este médico del directorio?')) {
       state.doctors = state.doctors.filter(d => d.id !== docId);
-
-      // 2. Remove all assignments across ALL dates permanently
-      state.assignments = state.assignments.filter(a => a.doctorId !== docId);
-
-      // 3. Remove from weeklyTemplate
-      if (state.weeklyTemplate && Array.isArray(state.weeklyTemplate)) {
-        state.weeklyTemplate = state.weeklyTemplate.map(dayArr => {
-          if (!Array.isArray(dayArr)) return dayArr;
-          return dayArr.filter(item => {
-            if (item.doctorId === docId) return false;
-            if (doc && item.docSearch && doc.name.toUpperCase().includes(item.docSearch.toUpperCase())) return false;
-            return true;
-          });
-        });
-      }
-
       saveData();
       renderDoctors();
-      renderAll();
-      showToast(`Profesional ${docName} eliminado por completo de la agenda`, 'warning');
+      renderGrid();
+      showToast('Médico eliminado', 'warning');
     }
   }
 
@@ -1878,9 +1604,7 @@
     editRoom: openRoomModal,
     deleteRoom,
     editShift,
-    deleteShift,
-    openModal,
-    closeModal
+    deleteShift
   };
 
 })();
