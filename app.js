@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  const STORAGE_VERSION = 'giovo_v24_simple';
+  const STORAGE_VERSION = 'giovo_v26_interactive_week';
 
   // Consultorios de Centro Giovo
   const ROOMS = [
@@ -101,7 +101,6 @@
     { id: 'A_MIE_9', day: 2, roomId: '6', doctorId: '70', startTime: '15:00', endTime: '18:00' },
     { id: 'A_MIE_10', day: 2, roomId: '7', doctorId: '20', startTime: '10:30', endTime: '13:30' },
     { id: 'A_MIE_11', day: 2, roomId: '7', doctorId: '18', startTime: '15:30', endTime: '20:10' },
-    { id: 'A_MIE_12', day: 2, roomId: 'LABO', doctorId: '33', startTime: '15:00', endTime: '17:00' },
 
     // === JUEVES (3) ===
     { id: 'A_JUE_1', day: 3, roomId: '1', doctorId: '23', startTime: '08:15', endTime: '12:00' },
@@ -127,15 +126,14 @@
     { id: 'A_VIE_10', day: 4, roomId: '6', doctorId: '44', startTime: '16:00', endTime: '20:00' },
     { id: 'A_VIE_11', day: 4, roomId: '6', doctorId: '68', startTime: '16:00', endTime: '20:00' },
     { id: 'A_VIE_12', day: 4, roomId: '7', doctorId: '75', startTime: '09:00', endTime: '13:00' },
-    { id: 'A_VIE_13', day: 4, roomId: '7', doctorId: '20', startTime: '15:00', endTime: '19:00' },
-    { id: 'A_VIE_14', day: 4, roomId: 'LABO', doctorId: '33', startTime: '16:00', endTime: '18:00' }
+    { id: 'A_VIE_13', day: 4, roomId: '7', doctorId: '20', startTime: '15:00', endTime: '19:00' }
   ];
 
   const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes'];
 
   // Estado de la Aplicación
   let state = {
-    currentDay: 0, // 0..4 o 'ALL'
+    currentDay: 'ALL', // Por defecto 'ALL' para mostrar primero la Vista Semanal Completa
     searchQuery: '',
     assignments: [],
     doctors: [],
@@ -169,13 +167,8 @@
       state.doctors = JSON.parse(JSON.stringify(DEFAULT_DOCTORS));
     }
 
-    // Seleccionar automáticamente el día de hoy (Lunes a Viernes)
-    const today = new Date().getDay(); // 0=Dom, 1=Lun, ..., 6=Sab
-    if (today >= 1 && today <= 5) {
-      state.currentDay = today - 1;
-    } else {
-      state.currentDay = 0; // Lunes si es fin de semana
-    }
+    // Por defecto, mostrar siempre primero la Vista Semanal Completa
+    state.currentDay = 'ALL';
   }
 
   function saveData() {
@@ -388,20 +381,42 @@
 
         html += `<td>`;
         if (cellTurns.length === 0) {
-          html += `<span style="color:#94a3b8; font-size:0.75rem;"><i class="fa-solid fa-minus"></i> Libre</span>`;
+          html += `
+            <div class="matrix-empty-cell">
+              <span class="matrix-free-text"><i class="fa-solid fa-minus"></i> Libre</span>
+              <button class="matrix-add-btn" onclick="GiovoApp.openAssignModal('${room.id}', ${day})" title="Asignar Turno">+ Asignar</button>
+            </div>
+          `;
         } else {
           cellTurns.forEach(a => {
             const doc = state.doctors.find(d => d.id === a.doctorId);
             const dName = doc ? doc.name : 'Médico';
             const dSpec = doc ? doc.specialty : '';
+            let extraEntryClass = '';
+            if (dSpec.includes('PSICOLOGIA')) extraEntryClass = 'matrix-psico';
+            else if (dSpec.includes('COSMETOLOGIA')) extraEntryClass = 'matrix-cosmeto';
+            else if (dSpec.includes('BIOQUIMICO')) extraEntryClass = 'matrix-labo';
+
             html += `
-              <div class="matrix-turn-entry">
-                <span style="font-weight:700; color:var(--primary); font-size:0.75rem;"><i class="fa-regular fa-clock"></i> ${a.startTime}-${a.endTime}</span>
+              <div class="matrix-turn-entry ${extraEntryClass}">
+                <div class="matrix-turn-header">
+                  <span class="matrix-time"><i class="fa-regular fa-clock"></i> ${a.startTime} – ${a.endTime}</span>
+                  <div class="matrix-actions">
+                    <button class="btn-icon-xs" onclick="GiovoApp.editAssignment('${a.id}')" title="Modificar Consultorio, Día u Horario"><i class="fa-solid fa-pen"></i></button>
+                    <button class="btn-icon-xs del" onclick="GiovoApp.promptDelete('${a.id}')" title="Liberar Turno"><i class="fa-solid fa-trash-can"></i></button>
+                  </div>
+                </div>
                 <strong>${dName}</strong>
                 <small>${dSpec}</small>
+                ${a.notes ? `<span class="matrix-note"><i class="fa-solid fa-tag"></i> ${a.notes}</span>` : ''}
               </div>
             `;
           });
+          html += `
+            <button class="matrix-cell-add-link" onclick="GiovoApp.openAssignModal('${room.id}', ${day})" title="Agregar otro turno a este consultorio y día">
+              <i class="fa-solid fa-plus"></i> Agregar
+            </button>
+          `;
         }
         html += `</td>`;
       }
@@ -452,7 +467,7 @@
     if (editId) {
       const a = state.assignments.find(item => item.id === editId);
       if (a) {
-        titleEl.innerHTML = `<i class="fa-solid fa-pen-to-square"></i> Modificar Turno`;
+        titleEl.innerHTML = `<i class="fa-solid fa-pen-to-square"></i> Modificar Consultorio, Día u Horario`;
         idInput.value = a.id;
         docSelect.value = a.doctorId;
         roomSelect.value = a.roomId;

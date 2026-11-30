@@ -45,14 +45,14 @@
       
       <!-- Selector de Día -->
       <div class="day-pills" id="dayPills">
-        <button class="pill-btn active" data-day="0" onclick="GiovoApp.setDay(0)">Lunes</button>
+        <button class="pill-btn pill-week active" data-day="ALL" onclick="GiovoApp.setDay('ALL')">
+          <i class="fa-solid fa-table-cells"></i> Semana Completa
+        </button>
+        <button class="pill-btn" data-day="0" onclick="GiovoApp.setDay(0)">Lunes</button>
         <button class="pill-btn" data-day="1" onclick="GiovoApp.setDay(1)">Martes</button>
         <button class="pill-btn" data-day="2" onclick="GiovoApp.setDay(2)">Miércoles</button>
         <button class="pill-btn" data-day="3" onclick="GiovoApp.setDay(3)">Jueves</button>
         <button class="pill-btn" data-day="4" onclick="GiovoApp.setDay(4)">Viernes</button>
-        <button class="pill-btn pill-week" data-day="ALL" onclick="GiovoApp.setDay('ALL')">
-          <i class="fa-solid fa-table-cells"></i> Semana Completa
-        </button>
       </div>
 
       <!-- Buscador Rápido -->
@@ -69,17 +69,17 @@
     
     <!-- Título de la vista actual -->
     <div class="view-header">
-      <h2 id="viewTitle"><i class="fa-solid fa-calendar-day"></i> Agenda – LUNES</h2>
-      <span class="view-subtitle" id="viewSubtitle">Turnos y horarios asignados para cada consultorio</span>
+      <h2 id="viewTitle"><i class="fa-solid fa-table-cells"></i> Agenda Semanal Completa</h2>
+      <span class="view-subtitle" id="viewSubtitle">Visualización en tabla de todos los consultorios de Lunes a Viernes</span>
     </div>
 
     <!-- Vista 1: Consultorios del Día (Cards) -->
-    <div id="dayGrid" class="day-cards-grid">
+    <div id="dayGrid" class="day-cards-grid" style="display: none;">
       <!-- Generado dinámicamente -->
     </div>
 
     <!-- Vista 2: Semana Completa (Tabla Panorámica) -->
-    <div id="weekTableWrap" class="week-table-wrap" style="display: none;">
+    <div id="weekTableWrap" class="week-table-wrap" style="display: block;">
       <!-- Generado dinámicamente -->
     </div>
 
